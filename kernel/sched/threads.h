@@ -11,7 +11,7 @@ void thread_sleep(size_t ns);
 void thread_exit();
 void thread_priority(thread_t *thread, priority_t priority);
 
-thread_t *thread_create(const char*, void*, void*, void*, void*);
+thread_t *thread_create(const char *name, void *entry, void *arg0, void *arg1, void *arg2);
 thread_t *thread_handle();
 
 void thread_idle_cleaning();

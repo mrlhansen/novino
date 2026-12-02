@@ -140,7 +140,7 @@ void isr_handler(isr_stack_t *stack)
 {
     process_t *pr;
 
-    if(stack->cs == 0x10)
+    if(stack->cs == 0x08)
     {
         isr_dump(stack);
         strace(10);

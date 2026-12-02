@@ -257,7 +257,6 @@ pid_t execve(const char *filename, char **argv, char **envp, int stdin, int stdo
 
     // Create child
     thread = thread_create(name, execve_stub, ehdr, argv, envp);
-    thread_priority(thread, TPR_MID);
     process = process_create(name, 0, process_handle());
     process_append_thread(process, thread);
 

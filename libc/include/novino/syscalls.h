@@ -118,3 +118,9 @@ static inline long syscall(size_t id, size_t arg0, size_t arg1, size_t arg2, siz
 
 #define sys_signal(pid, sig) \
     syscall(29, pid, sig, 0, 0, 0)
+
+#define sys_rdbase(reg, addr) \
+    syscall(30, reg, (size_t)addr, 0, 0, 0)
+
+#define sys_wrbase(reg, addr) \
+    syscall(31, reg, addr, 0, 0, 0)

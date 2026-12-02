@@ -62,6 +62,9 @@ thread_t *thread_create(const char *name, void *entry, void *arg0, void *arg1, v
     thread->gs.krsp = rsp0;
     thread->gs.ursp = 0;
 
+    // default priority
+    thread_priority(thread, TPR_MID);
+
     return thread;
 }
 
@@ -208,6 +211,7 @@ void thread_sleep(size_t ns)
 void thread_idle_cleaning()
 {
     static lock_t lock = 0;
+    process_t *parent;
     thread_t *item;
 
     if(atomic_lock(&lock))
@@ -224,10 +228,14 @@ void thread_idle_cleaning()
 
         list_pop(&dead);
         process_remove_thread(item);
+        parent = item->parent;
 
-        // TODO:
-        // When (item->signals & SIGTERM) and (this is the second-to-last thread), then
-        // signal last thread if waiting in process_exit()
+        // When all threads terminated by SIGTERM have been reaped from the parent process,
+        // then we must signal the last thread waiting in process_exit()
+        if((item->signals & SIGTERM) && (parent->threads.length == 1))
+        {
+            thread_signal(parent->threads.head);
+        }
 
         kfree(item);
     }
