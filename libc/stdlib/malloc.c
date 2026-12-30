@@ -302,6 +302,7 @@ void free(void *ptr)
         return;
     }
 
+    // unaligned pointers can never be chunk data
     if((size_t)ptr % HEAP_DATA_ALIGN)
     {
         return;

@@ -2,10 +2,12 @@
 #include <kernel/mem/slmm.h>
 #include <kernel/mem/vmm.h>
 #include <kernel/mem/pmm.h>
+#include <kernel/atomic.h>
 #include <kernel/debug.h>
 #include <string.h>
 
 static heap_t heap;
+static lock_t lock;
 
 // HEAP_HEADER_SIZE must be an integer multiple of HEAP_DATA_ALIGN
 // HEAP_DATA_ALIGN must be able to fit two pointers
@@ -218,6 +220,9 @@ static size_t kmalloc_int(size_t size)
         return 0;
     }
 
+    // acquire lock
+    atomic_spinlock(&lock);
+
     if(heap.size)
     {
         // round size to alignment
@@ -227,6 +232,7 @@ static size_t kmalloc_int(size_t size)
         chunk = find_free_chunk(size);
         if(!chunk)
         {
+            atomic_unlock(&lock);
             return 0;
         }
         addr = (size_t)(chunk+1);
@@ -242,6 +248,7 @@ static size_t kmalloc_int(size_t size)
         addr = slmm_kmalloc(size, 0);
     }
 
+    atomic_unlock(&lock);
     return addr;
 }
 
@@ -291,6 +298,9 @@ void kfree(void *ptr)
         return;
     }
 
+    // lock
+    atomic_spinlock(&lock);
+
     // pointer to chunk
     chunk = ptr - HEAP_HEADER_SIZE;
 
@@ -305,6 +315,9 @@ void kfree(void *ptr)
 
     // glue chunks when possible
     glue_chunk(chunk, 1, 1);
+
+    // unlock
+    atomic_unlock(&lock);
 }
 
 size_t heap_get_size()
