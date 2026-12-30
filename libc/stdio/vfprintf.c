@@ -1,9 +1,9 @@
 #include <_stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <ctype.h>
+#include <math.h>
 
 #define LEFT      (1 << 0)
 #define PLUS      (1 << 1)
@@ -65,9 +65,15 @@ static int int_convert(FILE *fp, size_t num, int base, char *leading, int flags,
     {
         strtoupper(temp);
     }
+
     len = strlen(temp);
     slen = strlen(leading);
     rlen = 0;
+
+    if(!num)
+    {
+        slen = 0; // for zero we should simply print 0 without prefix
+    }
 
     if(flags & PRECISION)
     {
@@ -82,6 +88,11 @@ static int int_convert(FILE *fp, size_t num, int base, char *leading, int flags,
     if(flags & SPECIAL)
     {
         width -= strlen(leading);
+    }
+
+    if(flags & SPACE)
+    {
+        sign = ' ';
     }
 
     if(flags & PLUS)
@@ -114,7 +125,6 @@ static int int_convert(FILE *fp, size_t num, int base, char *leading, int flags,
             {
                 _fputs(leading, fp);
                 rlen += slen;
-                width += slen;
             }
             flags ^= SPECIAL;
         }
@@ -194,10 +204,152 @@ static int str_convert(FILE *fp, int flags, int width, int precision, char *str)
         }
     }
 
-    for(int i = 0; i < len; i++)
+    _fputs(str, fp);
+
+    while(width > len)
     {
-        _fputc(str[i], fp);
+        _fputc(' ', fp);
+        rlen++;
+        width--;
     }
+
+    return rlen;
+}
+
+static int flt_convert(FILE *fp, double num, int type, int flags, int width, int precision)
+{
+    char buffer[64];
+    double ip, dp;
+    char sign;
+    int rlen;
+    int len;
+    int e;
+
+    sign = 0;
+    e = 0;
+
+    if((flags & PRECISION) == 0)
+    {
+        precision = 6;
+    }
+
+    if(flags & SPACE)
+    {
+        sign = ' ';
+    }
+
+    if(flags & PLUS)
+    {
+        sign = '+';
+    }
+
+    if(flags & MINUS)
+    {
+        sign = '-';
+    }
+
+    if(type == 'e' && num != 0.0)
+    {
+        while(num < 1.0)
+        {
+            num *= 10.0;
+            e--;
+        }
+
+        while(num > 10.0)
+        {
+            num /= 10.0;
+            e++;
+        }
+    }
+
+    dp = modf(num, &ip);
+    itoa(ip, buffer, 10);
+    len = strlen(buffer);
+
+    if(precision > 0)
+    {
+        for(int i = 0; i < precision; i++)
+        {
+            dp *= 10.0;
+        }
+
+        buffer[len++] = '.';
+        dp = dp + 0.5; // this takes care of rounding
+
+        itoa(dp, &buffer[len], 10);
+        len = len + precision;
+
+        for(int i = strlen(buffer); i < len; i++)
+        {
+            buffer[i] = '0';
+        }
+
+        buffer[len] = '\0';
+    }
+
+    if(type == 'e')
+    {
+        buffer[len++] = 'e';
+        if(e < 0)
+        {
+            buffer[len++] = '-';
+            e = -e;
+        }
+        else
+        {
+            buffer[len++] = '+';
+        }
+        if(e < 10)
+        {
+            buffer[len++] = '0';
+        }
+        itoa(e, &buffer[len], 10);
+    }
+
+    if(flags & UPPERCASE)
+    {
+        strtoupper(buffer);
+    }
+
+    len = strlen(buffer);
+    if(sign)
+    {
+        len++;
+    }
+    rlen = len;
+
+    if(flags & ZEROPAD)
+    {
+        if(sign)
+        {
+            _fputc(sign, fp);
+            sign = 0;
+        }
+
+        while(width > len)
+        {
+            _fputc('0', fp);
+            rlen++;
+            width--;
+        }
+    }
+    else if((flags & LEFT) == 0)
+    {
+        while(width > len)
+        {
+            _fputc(' ', fp);
+            rlen++;
+            width--;
+        }
+    }
+
+    if(sign)
+    {
+        _fputc(sign, fp);
+    }
+
+    _fputs(buffer, fp);
 
     while(width > len)
     {
@@ -211,6 +363,7 @@ static int str_convert(FILE *fp, int flags, int width, int precision, char *str)
 
 int vfprintf(FILE *fp, const char *fmt, va_list args)
 {
+    double decimal;
     size_t number;
     char temp[2];
     int rlen = 0;
@@ -223,8 +376,9 @@ int vfprintf(FILE *fp, const char *fmt, va_list args)
     {
         if(*fmt == '%')
         {
-            // Reset number
+            // Reset numbers
             number = 0;
+            decimal = 0;
 
             // Determine flags
             flags = 0;
@@ -316,20 +470,26 @@ int vfprintf(FILE *fp, const char *fmt, va_list args)
                     long tmp = va_arg(args, long);
                     if(tmp < 0)
                     {
-                        tmp = -tmp;
+                        number = -(unsigned long)tmp;
                         flags |= MINUS;
                     }
-                    number = tmp;
+                    else
+                    {
+                        number = (unsigned long)tmp;
+                    }
                 }
                 else
                 {
                     int tmp = va_arg(args, int);
                     if(tmp < 0)
                     {
-                        tmp = -tmp;
+                        number = -(unsigned int)tmp;
                         flags |= MINUS;
                     }
-                    number = tmp;
+                    else
+                    {
+                        number = (unsigned int)tmp;
+                    }
                 }
             }
 
@@ -346,22 +506,39 @@ int vfprintf(FILE *fp, const char *fmt, va_list args)
                 }
             }
 
+            // Handle floating point
+            if(*fmt == 'f' || *fmt == 'F' || *fmt == 'e' || *fmt == 'E')
+            {
+                decimal = va_arg(args, double);
+                if(decimal < 0.0)
+                {
+                    decimal = -decimal;
+                    flags |= MINUS;
+                }
+            }
+
             // Handle specifier
             switch(*fmt)
             {
                 case 'd':
                 case 'i':
-                    rlen += int_convert(fp, number, 10, "", flags, width, precision);
-                    break;
                 case 'u':
                     rlen += int_convert(fp, number, 10, "", flags, width, precision);
                     break;
+                case 'X':
+                    flags |= UPPERCASE;
                 case 'x':
                     rlen += int_convert(fp, number, 16, "0x", flags, width, precision);
                     break;
-                case 'X':
+                case 'F':
                     flags |= UPPERCASE;
-                    rlen += int_convert(fp, number, 16, "0x", flags, width, precision);
+                case 'f':
+                    rlen += flt_convert(fp, decimal, 'f', flags, width, precision);
+                    break;
+                case 'E':
+                    flags |= UPPERCASE;
+                case 'e':
+                    rlen += flt_convert(fp, decimal, 'e', flags, width, precision);
                     break;
                 case 'c':
                     temp[0] = va_arg(args, int);
