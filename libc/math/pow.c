@@ -33,20 +33,21 @@ double pow(double x, double y)
 
     asm volatile(
         "fyl2x\n"
-        "fst %%st(1)\n"
+        "fld %%st(0)\n"
         "frndint\n"
         "fxch\n"
-        "fsub %%st(1)\n"
+        "fsub %%st(1), %%st\n"
         "f2xm1\n"
         "fld1\n"
-        "fadd %%st(1)\n"
-        "fld %%st(2)\n"
-        "fxch\n"
+        "fadd %%st(1), %%st\n"
+        "fstp %%st(1)\n"
         "fscale\n"
+        "fstp %%st(1)\n"
         "cmp $0, %%eax\n"
         "je .end\n"
         "fld1\n"
-        "fdiv %%st(1)\n"
+        "fdiv %%st(1), %%st\n"
+        "fstp %%st(1)\n"
         ".end:\n"
         : "=t"(x)
         : "0"(x), "u"(y), "a"(neg)
