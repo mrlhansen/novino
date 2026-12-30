@@ -76,31 +76,6 @@ static void remove_free_chunk(chunk_t *chunk)
     }
 }
 
-static void split_chunk(chunk_t *chunk, size_t size)
-{
-    chunk_t *next;
-
-    // check size
-    if(chunk->size < size + HEAP_DATA_ALIGN + HEAP_CHUNK_SIZE)
-    {
-        return;
-    }
-
-    // new free chunk
-    next = chunk_next(chunk, size);
-    next->prev = chunk;
-    next->next = chunk->next;
-    next->size = chunk_size(next);
-
-    // adjust chunk
-    chunk->next->prev = next;
-    chunk->next = next;
-    chunk->size = size;
-
-    // insert
-    insert_free_chunk(next);
-}
-
 static void glue_chunk(chunk_t *chunk, int prev, int next)
 {
     int free;
@@ -137,6 +112,37 @@ static void glue_chunk(chunk_t *chunk, int prev, int next)
         {
             insert_free_chunk(chunk);
         }
+    }
+}
+
+static void split_chunk(chunk_t *chunk, size_t size)
+{
+    chunk_t *next;
+
+    // check size
+    if(chunk->size < size + HEAP_DATA_ALIGN + HEAP_CHUNK_SIZE)
+    {
+        return;
+    }
+
+    // new free chunk
+    next = chunk_next(chunk, size);
+    next->prev = chunk;
+    next->next = chunk->next;
+    next->size = chunk_size(next);
+
+    // adjust chunk
+    chunk->next->prev = next;
+    chunk->next = next;
+    chunk->size = size;
+
+    // insert
+    insert_free_chunk(next);
+
+    // glue the new free chunk with a free successor
+    if(next->next->free)
+    {
+        glue_chunk(next, 0, 1);
     }
 }
 
@@ -208,8 +214,9 @@ int __libc_heap_init()
     status = sys_brk(0);
     if(status < 0)
     {
-        return 0;
+        return -1;
     }
+
     heap_start = status;
     heap_end = status;
 
@@ -278,6 +285,12 @@ void free(void *ptr)
 {
     chunk_t *chunk;
 
+    // special cases
+    if(ptr == NULL)
+    {
+        return;
+    }
+
     // invalid
     if(ptr < (void*)heap_start)
     {
@@ -289,8 +302,19 @@ void free(void *ptr)
         return;
     }
 
+    if((size_t)ptr % HEAP_DATA_ALIGN)
+    {
+        return;
+    }
+
     // pointer to chunk
     chunk = ptr - HEAP_CHUNK_SIZE;
+
+    // already free
+    if(chunk->free)
+    {
+        return;
+    }
 
     // insert as free
     insert_free_chunk(chunk);

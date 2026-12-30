@@ -53,29 +53,6 @@ static void remove_free_chunk(chunk_t *chunk)
     }
 }
 
-static void split_chunk(chunk_t *chunk, size_t size)
-{
-    chunk_t *next;
-
-    // check size
-    if(chunk->size < size + HEAP_DATA_ALIGN + HEAP_HEADER_SIZE)
-    {
-        return;
-    }
-
-    // new free chunk
-    next = chunk_next(chunk, size);
-    next->prev = chunk;
-    next->next = chunk->next;
-    next->size = chunk_size(next);
-    insert_free_chunk(next);
-
-    // adjust chunk
-    chunk->next->prev = next;
-    chunk->next = next;
-    chunk->size = size;
-}
-
 static void glue_chunk(chunk_t *chunk, int prev, int next)
 {
     // backwards
@@ -103,6 +80,37 @@ static void glue_chunk(chunk_t *chunk, int prev, int next)
         chunk->next->prev = chunk;
 
         insert_free_chunk(chunk);
+    }
+}
+
+static void split_chunk(chunk_t *chunk, size_t size)
+{
+    chunk_t *next;
+
+    // check size
+    if(chunk->size < size + HEAP_DATA_ALIGN + HEAP_HEADER_SIZE)
+    {
+        return;
+    }
+
+    // new free chunk
+    next = chunk_next(chunk, size);
+    next->prev = chunk;
+    next->next = chunk->next;
+    next->size = chunk_size(next);
+
+    // adjust chunk
+    chunk->next->prev = next;
+    chunk->next = next;
+    chunk->size = size;
+
+    // insert
+    insert_free_chunk(next);
+
+    // glue the new free chunk with a free successor
+    if(next->next->free)
+    {
+        glue_chunk(next, 0, 1);
     }
 }
 
@@ -260,6 +268,12 @@ void kfree(void *ptr)
 {
     chunk_t *chunk;
 
+    // special cases
+    if(ptr == NULL)
+    {
+        return;
+    }
+
     // invalid
     if(ptr < (void*)heap.start)
     {
@@ -271,8 +285,20 @@ void kfree(void *ptr)
         return;
     }
 
+    // unaligned pointers can never be chunk data
+    if((size_t)ptr % HEAP_DATA_ALIGN)
+    {
+        return;
+    }
+
     // pointer to chunk
     chunk = ptr - HEAP_HEADER_SIZE;
+
+    // already free
+    if(chunk->free)
+    {
+        return;
+    }
 
     // insert as free
     insert_free_chunk(chunk);

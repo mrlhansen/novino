@@ -65,6 +65,7 @@ static void tar2inode(ustar_t *tar, inode_t *inode)
 
     inode->ino    = 0;
     inode->size   = tar->isize;
+    inode->links  = 0;
     inode->blksz  = 512;
     inode->blocks = (tar->isize + 511) / 512;
     inode->mode   = oct2bin(tar->mode, 8);

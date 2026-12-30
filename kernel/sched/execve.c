@@ -170,7 +170,7 @@ static int execve_load(void *base, char **argv, char **envp)
     kfree(base);
 
     // Execute
-    switch_to_user_mode(rip, stack + PAGE_SIZE - 8, varg, venv); // TODO: The -8 fixes stack alignment!! Need to understand what GCC is doing here.
+    switch_to_user_mode(rip, stack + PAGE_SIZE, varg, venv);
     return 0;
 }
 
