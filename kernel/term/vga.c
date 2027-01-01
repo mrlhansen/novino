@@ -94,6 +94,11 @@ void vga_putch(console_t *con, int ch)
 {
     uint16_t pos;
 
+    if(ch > 127)
+    {
+        ch = '?';
+    }
+
     pos = (con->pos_y * con->max_x) + con->pos_x;
     con->bufptr[pos] = (con->attribute << 8) | ch;
 
@@ -105,6 +110,8 @@ void vga_putch(console_t *con, int ch)
 
 void vga_init(console_t *con)
 {
+    uint8_t val;
+
     con->max_x = 80;
     con->max_y = 25;
     con->attribute = 0x0F;
@@ -116,4 +123,11 @@ void vga_init(console_t *con)
     // disable hardware cursor
     outportb(0x3D4, 0x0A);
     outportb(0x3D5, 0x20);
+
+    // disable blink mode
+    inportb(0x03DA);        // Reset the Attribute Controller address/data flip-flop
+    outportb(0x03C0, 0x30); // Select Attribute Mode Control register (0x10) with PAS bit (0x20) set
+    val = inportb(0x03C1);
+    val &= ~0x08;
+    outportb(0x03C0, val);
 }

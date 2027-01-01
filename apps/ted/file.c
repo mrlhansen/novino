@@ -49,9 +49,9 @@ void file_grow(file_t *file)
 
 file_t *file_read(const char *filename)
 {
+    unsigned char *data;
     file_t *file;
     line_t *line;
-    char *data;
     int lnum;
     int len;
     int pos;
@@ -107,12 +107,21 @@ file_t *file_read(const char *filename)
         ch = data[pos];
         pos++;
 
-        if(ch == '\n')
+        if(ch > 0x7F)
+        {
+            ch = '?'; // TODO: only ascii is supported
+        }
+
+        if(ch == '\r')
+        {
+            continue;
+        }
+        else if(ch == '\n')
         {
             line = file->line[file->size];
             lnum = file->size++;
         }
-        else
+        else if(ch > 0x1F)
         {
             line->data[line->size] = ch;
             line->size++;

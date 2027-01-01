@@ -11,11 +11,6 @@ static rsdt_t *rsdt = 0;
 static xsdt_t *xsdt = 0;
 static int num_tables = 0;
 
-static void acpi_print_table(const char *name, header_t *hdr)
-{
-    kp_info("acpi", "%.4s: %#016lx, size: %05d, revision: %d, oem: %.6s", name, hdr, hdr->length, hdr->revision, hdr->oem_id);
-}
-
 static int acpi_checksum(void *ptr, int size)
 {
     uint8_t checksum = 0;
@@ -29,6 +24,18 @@ static int acpi_checksum(void *ptr, int size)
     return checksum;
 }
 
+static int acpi_check_table(const char *name, header_t *hdr)
+{
+    if(acpi_checksum(hdr, hdr->length))
+    {
+        kp_warn("acpi", "%s: table has invalid checksum", name);
+        return -1;
+    }
+
+    kp_info("acpi", "%s: %#016lx, size: %05d, revision: %d, oem: %.6s", name, hdr, hdr->length, hdr->revision, hdr->oem_id);
+    return 0;
+}
+
 static void acpi_rsdt(uint64_t address)
 {
     header_t *hdr;
@@ -38,13 +45,10 @@ static void acpi_rsdt(uint64_t address)
     hdr = (header_t*)address;
     num_tables = (hdr->length - sizeof(header_t)) / sizeof(uint32_t);
 
-    if(acpi_checksum(hdr, hdr->length))
+    if(acpi_check_table("rsdt", hdr) < 0)
     {
-        kp_panic("acpi", "rsdt has invalid checksum");
-        return;
+        rsdt = 0;
     }
-
-    acpi_print_table("rsdt", hdr);
 }
 
 static void acpi_xsdt(uint64_t address)
@@ -56,13 +60,10 @@ static void acpi_xsdt(uint64_t address)
     hdr = (header_t*)address;
     num_tables = (hdr->length - sizeof(header_t)) / sizeof(uint64_t);
 
-    if(acpi_checksum(hdr, hdr->length))
+    if(acpi_check_table("xsdt", hdr) < 0)
     {
-        kp_panic("acpi", "xsdt has invalid checksum");
-        return;
+        xsdt = 0;
     }
-
-    acpi_print_table("xsdt", hdr);
 }
 
 static void acpi_parse_tables()
@@ -87,85 +88,58 @@ static void acpi_parse_tables()
 
         if(strncmp(hdr->signature, "APIC", 4) == 0)
         {
-            if(acpi_checksum(hdr, hdr->length))
+            if(acpi_check_table("madt", hdr) < 0)
             {
-                kp_warn("acpi", "madt table has invalid checksum");
+                continue;
             }
-            else
-            {
-                acpi_print_table("madt", hdr);
-                acpi_madt_parse(address);
-            }
+            acpi_madt_parse(address);
         }
         else if(strncmp(hdr->signature, "HPET", 4) == 0)
         {
-            if(acpi_checksum(hdr, hdr->length))
+            if(acpi_check_table("hpet", hdr) < 0)
             {
-                kp_warn("acpi", "hpet table has invalid checksum");
+                continue;
             }
-            else
-            {
-                acpi_print_table("hpet", hdr);
-                acpi_hpet_parse(address);
-            }
+            acpi_hpet_parse(address);
         }
         else if(strncmp(hdr->signature, "MCFG", 4) == 0)
         {
-            if(acpi_checksum(hdr, hdr->length))
+            if(acpi_check_table("mcfg", hdr) < 0)
             {
-                kp_warn("acpi", "mcfg table has invalid checksum");
+                continue;
             }
-            else
-            {
-                acpi_print_table("mcfg", hdr);
-                acpi_mcfg_parse(address);
-            }
+            acpi_mcfg_parse(address);
         }
         else if(strncmp(hdr->signature, "FACP", 4) == 0)
         {
-            if(acpi_checksum(hdr, hdr->length))
+            if(acpi_check_table("fadt", hdr) < 0)
             {
-                kp_warn("acpi", "fadt table has invalid checksum");
                 continue;
             }
-            else
-            {
-                acpi_print_table("fadt", hdr);
-                acpi_fadt_parse(address);
-            }
+            acpi_fadt_parse(address);
         }
         else if(strncmp(hdr->signature, "SRAT", 4) == 0)
         {
-            if(acpi_checksum(hdr, hdr->length))
+            if(acpi_check_table("srat", hdr) < 0)
             {
-                kp_warn("acpi", "fadt table has invalid checksum");
                 continue;
             }
-            else
-            {
-                acpi_print_table("srat", hdr);
-                acpi_srat_parse(address);
-            }
+            acpi_srat_parse(address);
         }
         else if(strncmp(hdr->signature, "SSDT", 4) == 0)
         {
-            if(acpi_checksum(hdr, hdr->length))
+            if(acpi_check_table("ssdt", hdr) < 0)
             {
-                kp_warn("acpi", "fadt table has invalid checksum");
                 continue;
             }
-            else
-            {
-                acpi_print_table("ssdt", hdr);
-                acpi_ssdt_parse(address);
-            }
+            acpi_ssdt_parse(address);
         }
         else
         {
             char name[5] = {0};
             strncpy(name, hdr->signature, 4);
             strtolower(name);
-            acpi_print_table(name, hdr);
+            acpi_check_table(name, hdr);
         }
     }
 }
@@ -190,10 +164,18 @@ void acpi_init(uint64_t address)
     if(rsdp->revision == 0)
     {
         acpi_rsdt(rsdp->rsdt_address); // ACPI 1.0
+        if(!rsdt)
+        {
+            return;
+        }
     }
     else
     {
         acpi_xsdt(rsdp->xsdt_address); // ACPI 2.0+
+        if(!xsdt)
+        {
+            return;
+        }
     }
 
     acpi_parse_tables();

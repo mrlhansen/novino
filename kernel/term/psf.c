@@ -1,9 +1,11 @@
 #include <kernel/term/psf.h>
 #include <kernel/errno.h>
+#include <stdlib.h>
 
 int psf_unicode(psf_t *psf, uint32_t unicode)
 {
-    uint32_t val, ch;
+    uint32_t val;
+    wchar_t ch;
     int repl = -1;
     int num = 0;
     int seq = 0;
@@ -71,29 +73,8 @@ int psf_unicode(psf_t *psf, uint32_t unicode)
                 continue;
             }
 
-            if(val < 128)
-            {
-                ch = val;
-            }
-            else
-            {
-                int bit_mask = 0x3F;
-                int bit_shift = 0;
-                int bit_total = 0;
-                int t = val;
-
-                while((t & 0xC0) == 0xC0)
-                {
-                    val = *ptr++;
-                    t = (t << 1) & 0xFF;
-                    bit_total += 6;
-                    bit_mask >>= 1;
-                    bit_shift++;
-                    ch = (ch << 6) | (val & 0x3F);
-                }
-
-                ch |= ((t >> bit_shift) & bit_mask) << bit_total;
-            }
+            val = mbtowc(&ch, (const char*)ptr, 4);
+            ptr += val;
 
             if(ch == unicode)
             {

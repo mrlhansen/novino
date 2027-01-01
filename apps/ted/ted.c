@@ -27,7 +27,6 @@ static void prompt_info(tui_t *tui, const char *text)
     tiosetflags(TIONOBUF | TIONOSCRL);
 }
 
-
 static void prompt_exit(tui_t *tui)
 {
     static button_t btn[] = {
