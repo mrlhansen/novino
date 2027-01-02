@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 
-double atof(const char *s)
+double strtod(const char *s, char **endptr)
 {
     double a = 0.0;
     double as = 1.0;
@@ -77,5 +77,15 @@ double atof(const char *s)
         e++;
     }
 
+    if(endptr)
+    {
+        *endptr = (char*)(s - 1);
+    }
+
     return as*a;
+}
+
+double atof(const char *s)
+{
+    return strtod(s, NULL);
 }

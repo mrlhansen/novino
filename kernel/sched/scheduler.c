@@ -9,9 +9,9 @@
 #include <kernel/mem/heap.h>
 #include <kernel/mem/pmm.h>
 #include <kernel/mem/vmm.h>
-#include <kernel/debug.h>
 #include <string.h>
 
+const int vector = 32;
 static int core_count = 0;
 static scheduler_t *sdata = 0;
 
@@ -46,7 +46,7 @@ thread_t *scheduler_get_thread()
 
 void scheduler_mask()
 {
-    lapic_write(APIC_TPR, 0x20);
+    lapic_write(APIC_TPR, vector);
 }
 
 void scheduler_unmask()
@@ -56,9 +56,8 @@ void scheduler_unmask()
 
 void scheduler_stop()
 {
-    // bit 16 is the mask bit
-    // 0x20 = 32 is the scheduler interrupt vector
-    lapic_write(APIC_LVTT, 0x10020);
+    // Bit 16 is the mask bit
+    lapic_write(APIC_LVTT, 0x10000 | vector);
 }
 
 void scheduler_yield()
@@ -70,7 +69,7 @@ void scheduler_yield()
 static void scheduler_preempt(scheduler_t *scheduler)
 {
     lapic_write(APIC_ICR1, scheduler->apic_id << 24);
-    lapic_write(APIC_ICR0, 0x04020);
+    lapic_write(APIC_ICR0, 0x4000 | vector);
 }
 
 static uint64_t scheduler_next(scheduler_t *scheduler)
@@ -366,5 +365,5 @@ void scheduler_init()
     scheduler_set_thread(scheduler, thread);
     scheduler_elapsed_time(scheduler);
 
-    lapic_bcast_ipi(32, true, true);
+    lapic_bcast_ipi(vector, true, true);
 }

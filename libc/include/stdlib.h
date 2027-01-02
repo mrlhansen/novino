@@ -39,6 +39,7 @@ int rand();
 void srand(unsigned int seed);
 
 /* string conversion */
+double strtod(const char *s, char **endptr);
 double atof(const char *s);
 int atoi(const char *s);
 long atol(const char *s);

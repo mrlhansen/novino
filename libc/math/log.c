@@ -8,10 +8,16 @@
 
 double log(double x)
 {
-    if(x <= 0.0)
+    if(x < 0.0)
     {
-        return NAN;
+        return -NAN;
     }
+
+    if(x == 0.0)
+    {
+        return -INFINITY;
+    }
+
     asm volatile("fldln2; fxch; fyl2x" : "+t"(x));
     return x;
 }
